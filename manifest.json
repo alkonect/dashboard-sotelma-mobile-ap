@@ -1,0 +1,41 @@
+{
+  "name": "SOTELMA SEE — Supervision Énergie & Environnement",
+  "short_name": "SOTELMA SEE",
+  "description": "Surveillance en temps réel des infrastructures techniques Moov Africa Malitel.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#062272",
+  "theme_color": "#062272",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Tableau de bord",
+      "short_name": "Dashboard",
+      "url": "./dashboard.html",
+      "description": "Accéder au tableau de bord temps réel"
+    },
+    {
+      "name": "Alertes",
+      "short_name": "Alertes",
+      "url": "./alerts.html",
+      "description": "Consulter les alertes actives"
+    }
+  ],
+  "categories": ["utilities", "productivity"]
+}

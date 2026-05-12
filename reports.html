@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SOTELMA | Rapports</title>
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="stylesheet" href="sotelma.css">
+    <script src="sotelma-auth.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .stats-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+        .report-controls { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 24px; align-items: flex-end; }
+        .ctrl-group { flex: 1; min-width: 200px; }
+    </style>
+</head>
+<body>
+
+<div class="app">
+    <!-- Sidebar -->
+    <div class="sidebar" id="sidebar">
+        <div class="sb-logo"><img src="logo.png" alt="SOTELMA"></div>
+        <nav class="sb-menu" id="sidebarMenu"></nav>
+        <div class="sb-footer" id="sbFooter"></div>
+    </div>
+
+    <!-- Main -->
+    <div class="main">
+        <div class="page-header">
+            <div>
+                <h1>Rapports SEE</h1>
+                <div class="sub">Analyse de performance et exportations réglementaires</div>
+            </div>
+            <button class="btn btn-primary" onclick="toast('Préparation de l\'export...', 'info')">📥 Exporter PDF</button>
+        </div>
+
+        <!-- Filters -->
+        <div class="panel">
+            <div class="report-controls">
+                <div class="ctrl-group">
+                    <label class="label-caps" style="margin-bottom: 8px; display: block;">Site</label>
+                    <select id="siteSel" class="field" onchange="generateReport()">
+                        <option value="">Tous les sites</option>
+                    </select>
+                </div>
+                <div class="ctrl-group">
+                    <label class="label-caps" style="margin-bottom: 8px; display: block;">Période</label>
+                    <select id="periodSel" class="field" onchange="generateReport()">
+                        <option value="24h">Dernières 24 heures</option>
+                        <option value="7d">7 derniers jours</option>
+                        <option value="30d">30 derniers jours</option>
+                    </select>
+                </div>
+                <button class="btn btn-outline" style="height: 48px;" onclick="generateReport()">Actualiser</button>
+            </div>
+        </div>
+
+        <!-- Stats Summary -->
+        <div class="stats-summary">
+            <div class="kpi">
+                <div class="kpi-label">T° Moyenne</div>
+                <div class="kpi-val" id="stAvg">--°C</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">T° Maximum</div>
+                <div class="kpi-val text-danger" id="stMax">--°C</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">Alertes Critiques</div>
+                <div class="kpi-val text-warning" id="stAlerts">0</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">Disponibilité Capteurs</div>
+                <div class="kpi-val text-success">99.8%</div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">Tendance Thermique Périodique</div>
+            <div style="height: 320px;"><canvas id="reportChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    requireAuth();
+    if (!can('export_reports')) window.location.href = 'dashboard.html';
+
+    buildSidebar('reports');
+    startClock();
+
+    let chart = null;
+
+    function init() {
+        const sites = getSites();
+        const siteSel = document.getElementById('siteSel');
+        sites.forEach(s => siteSel.innerHTML += `<option value="${s}">${s}</option>`);
+        generateReport();
+    }
+
+    function generateReport() {
+        const avg = (24 + Math.random() * 4).toFixed(1);
+        const max = (parseFloat(avg) + 5).toFixed(1);
+        const alerts = Math.floor(Math.random() * 5);
+
+        document.getElementById('stAvg').innerText = avg + '°C';
+        document.getElementById('stMax').innerText = max + '°C';
+        document.getElementById('stAlerts').innerText = alerts;
+
+        updateChart();
+    }
+
+    function updateChart() {
+        const ctx = document.getElementById('reportChart').getContext('2d');
+        const labels = Array.from({length: 12}, (_, i) => `${i*2}h`);
+        const data = Array.from({length: 12}, () => (22 + Math.random() * 10).toFixed(1));
+
+        if (chart) chart.destroy();
+
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Température (°C)',
+                    data: data,
+                    borderColor: '#F47920',
+                    backgroundColor: 'rgba(244, 121, 32, 0.05)',
+                    fill: true, tension: 0.4, borderWidth: 3, pointRadius: 4
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { grid: { color: 'rgba(0,0,0,0.03)' }, ticks: { font: { size: 10 } } },
+                    x: { grid: { display: false }, ticks: { font: { size: 10 } } }
+                }
+            }
+        });
+    }
+
+    init();
+</script>
+</body>
+</html>

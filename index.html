@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SOTELMA | Connexion</title>
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="apple-touch-icon" href="logo.png">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#062272">
+    <link rel="stylesheet" href="sotelma.css">
+    <script src="sotelma-auth.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body { display: flex; height: 100vh; overflow: hidden; background: #fff; }
+        
+        .brand-panel {
+            flex: 1;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 60px;
+            position: relative;
+            overflow: hidden;
+            background: var(--moov-deep);
+        }
+
+        /* Slideshow layers — sit behind everything */
+        .slide {
+            position: absolute;
+            inset: 0;
+            background-size: cover;
+            background-position: center;
+            opacity: 0;
+            transition: opacity 1.4s ease-in-out;
+            z-index: 0;
+        }
+        .slide.active { opacity: 1; }
+        .slide-1 { background-image: url('engineer1.png'); }
+        .slide-2 { background-image: url('engineer2.png'); }
+
+        /* Dark overlay so logo + text stay legible over any photo */
+        .brand-panel::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: rgba(6, 34, 114, 0.62);
+            z-index: 1;
+        }
+
+        .brand-logo { position: relative; z-index: 10; margin-bottom: 40px; }
+        .brand-logo img { height: 180px; filter: drop-shadow(0 10px 30px rgba(0,0,0,0.3)); }
+
+        .brand-tagline {
+            position: relative; z-index: 10;
+            text-align: center; color: rgba(255,255,255,0.85);
+            max-width: 320px;
+        }
+        .brand-tagline strong {
+            display: block; font-family: var(--font-heading);
+            font-size: 24px; color: #fff; margin-bottom: 12px;
+        }
+
+
+
+        .form-panel {
+            width: 100%;
+            max-width: 500px;
+            background: #F8FAFC;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 40px 20px;
+            border-left: 1px solid var(--border);
+        }
+
+        .login-card {
+            width: 100%;
+            max-width: 380px;
+            background: #fff;
+            padding: 40px;
+            border-radius: var(--radius-lg);
+            box-shadow: 0 10px 40px rgba(6,34,114,0.1);
+        }
+
+        .card-logo-mobile { display: none; text-align: center; margin-bottom: 32px; }
+        .card-logo-mobile img { height: 60px; }
+
+        .error-box {
+            background: #FEF2F2;
+            color: var(--danger);
+            padding: 12px;
+            border-radius: var(--radius-sm);
+            border: 1px solid rgba(239,68,68,0.2);
+            font-size: 13px;
+            font-weight: 500;
+            margin-top: 16px;
+            display: none;
+        }
+
+        @media (min-width: 1024px) {
+            .brand-panel { display: flex; }
+            .form-panel { width: 500px; }
+        }
+        @media (max-width: 1024px) {
+            .card-logo-mobile { display: block; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="brand-panel">
+        <!-- Slideshow background layers -->
+        <div class="slide slide-1 active"></div>
+        <div class="slide slide-2"></div>
+
+        <div class="brand-logo">
+            <img src="logo.png" alt="Moov Africa Malitel">
+        </div>
+        <div class="brand-tagline">
+            <strong>Supervision SEE</strong>
+            Solution professionnelle de surveillance en temps réel de l'énergie et de l'environnement.
+        </div>
+    </div>
+
+    <div class="form-panel">
+        <div class="login-card">
+            <div class="card-logo-mobile">
+                <img src="logo.png" alt="Moov Africa">
+            </div>
+
+            <h2 style="margin-bottom: 8px;">Bienvenue</h2>
+            <p style="color: var(--text-secondary); font-size: 14px; margin-bottom: 32px;">
+                Connectez-vous pour accéder au système de supervision.
+            </p>
+
+            <form id="loginForm">
+                <div class="form-group">
+                    <label>Identifiant (Email)</label>
+                    <input type="email" id="username" placeholder="nom@sotelma.ml" required>
+                </div>
+                <div class="form-group">
+                    <label>Mot de passe</label>
+                    <input type="password" id="password" placeholder="••••••••" required>
+                </div>
+                <button type="submit" class="btn btn-primary" id="submitBtn" style="width: 100%; margin-top: 12px; height: 48px;">
+                    Se connecter
+                </button>
+                <div id="error-msg" class="error-box"></div>
+            </form>
+
+            <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--border); text-align: center;">
+                <p style="font-size: 11px; color: var(--text-hint); text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px;">
+                    Accès réservé — Moov Africa Malitel
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Password Update Modal (Replaces Amateurish Prompts) -->
+    <div class="modal-overlay" id="pwModal">
+        <div class="modal">
+            <h3 id="pwModalTitle">Changement de mot de passe</h3>
+            <p id="pwModalDesc" style="font-size: 14px; color: var(--text-secondary); margin: 12px 0 24px;">
+                Ceci est votre première connexion ou une réinitialisation a été demandée.
+            </p>
+            <form id="pwForm">
+                <div class="form-group">
+                    <label>Nouveau mot de passe</label>
+                    <input type="password" id="newPassword" placeholder="Minimum 6 caractères" required minlength="6">
+                </div>
+                <div class="form-group">
+                    <label>Confirmer le mot de passe</label>
+                    <input type="password" id="confirmPassword" placeholder="Ressaisir le mot de passe" required minlength="6">
+                </div>
+                <div id="pw-error" class="error-box" style="margin-bottom: 16px;"></div>
+                <div style="display: flex; gap: 12px;">
+                    <button type="button" class="btn btn-outline" onclick="closePwModal()" style="flex: 1;">Annuler</button>
+                    <button type="submit" class="btn btn-primary" style="flex: 1;">Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        if (isLoggedIn()) window.location.href = 'dashboard.html';
+
+        let pendingUser = null;
+
+        document.getElementById('loginForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const email = document.getElementById('username').value.trim();
+            const pass  = document.getElementById('password').value;
+            const users = getUsers(true);
+            const u     = users.find(u => u.email === email);
+
+            if (!u) { showError("Identifiant inconnu."); return; }
+            if (u.blocked) { showError("Compte suspendu. Contactez un administrateur."); return; }
+            
+            const hashedInput = await hashPassword(pass);
+            if (u.password !== hashedInput) { showError("Mot de passe incorrect."); return; }
+
+            if (u.isFirstLogin || u.forceReset) {
+                pendingUser = u;
+                openPwModal(u.isFirstLogin ? "Première connexion" : "Changement requis");
+                return;
+            }
+
+            doLogin(u);
+        });
+
+        document.getElementById('pwForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const np = document.getElementById('newPassword').value;
+            const cp = document.getElementById('confirmPassword').value;
+            const err = document.getElementById('pw-error');
+
+            if (np !== cp) {
+                err.innerText = "Les mots de passe ne correspondent pas.";
+                err.style.display = 'block';
+                return;
+            }
+
+            const users = getUsers(true);
+            const idx   = users.findIndex(u => u.id === pendingUser.id);
+            if (idx !== -1) {
+                users[idx].password = await hashPassword(np);
+                users[idx].isFirstLogin = false;
+                users[idx].forceReset = false;
+                saveUsers(users);
+                doLogin(users[idx]);
+            }
+        });
+
+        function doLogin(u) {
+            const btn = document.getElementById('submitBtn');
+            document.getElementById('error-msg').style.display = 'none';
+            btn.innerText = "Connexion...";
+            btn.disabled  = true;
+            localStorage.setItem(SESSION_KEY, 'true');
+            localStorage.setItem(USER_KEY, JSON.stringify({ name:u.name, role:u.role, email:u.email, initials:u.initials, sites:u.sites||[] }));
+            auditLog('LOGIN', `${u.name} (${u.role}) s'est connecté.`);
+            setTimeout(() => window.location.href = 'dashboard.html', 600);
+        }
+
+        function showError(msg) {
+            const err = document.getElementById('error-msg');
+            err.innerText = msg;
+            err.style.display = 'block';
+        }
+
+        function openPwModal(title) {
+            document.getElementById('pwModalTitle').innerText = title;
+            document.getElementById('pwModal').classList.add('open');
+        }
+
+        function closePwModal() {
+            document.getElementById('pwModal').classList.remove('open');
+            pendingUser = null;
+        }
+    </script>
+    <script>
+        /* ── Slideshow — cycles engineer photos every 5s with crossfade ── */
+        (function() {
+            const slides = document.querySelectorAll(".slide");
+            if (!slides.length) return;
+            let current = 0;
+            setInterval(function() {
+                slides[current].classList.remove("active");
+                current = (current + 1) % slides.length;
+                slides[current].classList.add("active");
+            }, 5000);
+        })();
+
+        /* ── Service Worker registration ── */
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', function() {
+                navigator.serviceWorker.register('./service-worker.js')
+                    .then(reg => console.log('[PWA] SW registered. Scope:', reg.scope))
+                    .catch(err => console.warn('[PWA] SW registration failed:', err));
+            });
+        }
+    </script>
+</body>
+</html>

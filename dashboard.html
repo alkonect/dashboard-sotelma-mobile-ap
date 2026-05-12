@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SOTELMA | Dashboard</title>
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="stylesheet" href="sotelma.css">
+    <script src="sotelma-auth.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <style>
+        .rooms-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; margin-top: 16px; }
+        .room-card {
+            background: #fff; border: 1px solid var(--border); border-radius: var(--radius-md);
+            padding: 20px; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex; flex-direction: column; gap: 8px;
+        }
+        .room-card:hover { transform: translateY(-4px); box-shadow: var(--shadow-md); border-color: var(--moov-blue); }
+        .room-card.CRITICAL { border-left: 4px solid var(--danger); background: #FFF5F5; }
+        .room-card.WARNING { border-left: 4px solid var(--warning); background: #FFFBEB; }
+
+        .room-name { font-weight: 700; color: var(--moov-deep); font-size: 15px; margin-bottom: 4px; }
+        .room-site { font-size: 10px; color: var(--text-hint); text-transform: uppercase; font-weight: 700; letter-spacing: 0.5px; }
+        .room-val { font-family: var(--font-heading); font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+        .room-hum { font-size: 12px; color: var(--text-secondary); font-weight: 500; }
+        .room-badge { font-size: 9px; font-weight: 800; padding: 2px 8px; border-radius: 10px; text-transform: uppercase; width: fit-content; }
+
+        .bottom-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; margin-top: 24px; }
+        
+        .alert-feed { display: flex; flex-direction: column; gap: 12px; }
+        .feed-item {
+            display: flex; gap: 12px; padding: 12px;
+            background: #F8FAFC; border-radius: var(--radius-sm); border: 1px solid var(--border);
+            font-size: 12px; animation: slideIn 0.3s ease both;
+        }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: translateX(0); } }
+        
+        .feed-icon { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #fff; flex-shrink: 0; box-shadow: var(--shadow-sm); }
+        
+        .super-box { margin-top: 24px; background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%); border: 1px dashed #7c3aed; }
+
+        @media (max-width: 1024px) {
+            .bottom-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="app">
+    <!-- Sidebar -->
+    <div class="sidebar" id="sidebar">
+        <div class="sb-logo">
+            <img src="logo.png" alt="SOTELMA">
+        </div>
+        <nav class="sb-menu" id="sidebarMenu"></nav>
+        <div class="sb-footer" id="sbFooter"></div>
+    </div>
+
+    <!-- Main -->
+    <div class="main">
+        <div class="page-header">
+            <div>
+                <h1>Tableau de Bord Supervision</h1>
+                <div style="margin-top: 8px;">
+                    <select id="siteFilter" onchange="changeSite(this.value)" class="btn btn-outline btn-sm" style="border-radius: 20px; padding-right: 32px;">
+                        <option value="">📍 Tous les sites</option>
+                    </select>
+                </div>
+            </div>
+            <div class="clock-box">
+                <div id="time" class="time">--:--:--</div>
+                <div id="date" class="date"></div>
+            </div>
+        </div>
+
+        <!-- KPIs -->
+        <div class="kpi-grid">
+            <div class="kpi">
+                <div class="kpi-label">Température Moyenne</div>
+                <div class="kpi-val" id="avgTemp">--°C</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">Humidité Moyenne</div>
+                <div class="kpi-val" id="avgHum">--%</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">Alertes Actives</div>
+                <div class="kpi-val text-danger" id="alertCount">0</div>
+            </div>
+            <div class="kpi">
+                <div class="kpi-label">État du Réseau</div>
+                <div class="kpi-val" id="networkStatus" style="font-size: 14px; text-transform: uppercase;">Hors-ligne</div>
+            </div>
+        </div>
+
+        <!-- Rooms Section -->
+        <div class="panel">
+            <div class="panel-title">Salles Supervisées</div>
+            <div class="rooms-grid" id="roomsContainer">
+                <!-- Skeleton Loader -->
+                <div style="padding: 40px; text-align: center; color: var(--text-hint); grid-column: 1/-1;">
+                    Initialisation des données...
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Grid -->
+        <div class="bottom-grid">
+            <div class="panel">
+                <div class="panel-title">Historique des Températures (24h)</div>
+                <div style="height: 220px;"><canvas id="tempChart"></canvas></div>
+            </div>
+            <div class="panel">
+                <div class="panel-title">Activités Récentes</div>
+                <div class="alert-feed" id="alertFeed"></div>
+            </div>
+        </div>
+
+        <!-- Super Admin Controls -->
+        <div id="superConsole" class="panel super-box" style="display: none;">
+            <div class="panel-title" style="border-color: #7c3aed; color: #7c3aed;">⚡ Outils d'Administration Système</div>
+            <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                <button class="btn btn-outline btn-sm" onclick="seedDemoAlerts(() => renderRooms(lastRoomsData))">Simuler des Alertes</button>
+                <button class="btn btn-outline btn-sm" onclick="resetSystem()">Réinitialiser les Données</button>
+                <button class="btn btn-danger btn-sm" onclick="saveAlerts([]); renderRooms(lastRoomsData);">Effacer l'Historique d'Alertes</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Intervention Modal -->
+<div class="modal-overlay" id="ackModal">
+    <div class="modal">
+        <h3>🚨 Intervention sur Alerte</h3>
+        <div id="ackRoomInfo" style="padding: 16px; background: #FFF5F5; border-radius: var(--radius-md); border: 1px solid rgba(239,68,68,0.1); margin: 16px 0;"></div>
+        <div class="form-group">
+            <label>Note d'intervention (obligatoire)</label>
+            <textarea id="ackNote" placeholder="Décrivez les mesures prises (ex: Climatisation redémarrée)"></textarea>
+        </div>
+        <div style="display: flex; gap: 12px;">
+            <button class="btn btn-outline" style="flex: 1;" onclick="closeAck()">Annuler</button>
+            <button class="btn btn-primary" id="ackSubmitBtn" style="flex: 2;">Confirmer l'Action</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    requireAuth();
+    const CU = getCurrentUser();
+    let currentSite = '';
+    let lastRoomsData = {};
+
+    // UI Init
+    buildSidebar('dashboard');
+    startClock();
+
+    if (CU.role === 'SUPER_ADMIN') {
+        document.getElementById('superConsole').style.display = 'block';
+    }
+
+    // Initialize Site Filter
+    const siteSelect = document.getElementById('siteFilter');
+    const sites = getSites();
+    const visibleSites = CU.role === 'TECHNICIEN' && CU.sites?.length ? sites.filter(s => CU.sites.includes(s)) : sites;
+    visibleSites.forEach(s => siteSelect.innerHTML += `<option value="${s}">${s}</option>`);
+
+    function changeSite(val) {
+        currentSite = val;
+        renderRooms(lastRoomsData);
+    }
+
+    // Charting
+    const ctx = document.getElementById('tempChart').getContext('2d');
+    const tempChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: Array.from({length: 24}, (_, i) => `${i}h`),
+            datasets: [{
+                label: 'Température Moyenne',
+                data: new Array(24).fill(null),
+                borderColor: '#F47920',
+                backgroundColor: 'rgba(244,121,32,0.05)',
+                fill: true, tension: 0.4, borderWidth: 3, pointRadius: 0
+            }]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: { min: 15, max: 40, grid: { color: 'rgba(0,0,0,0.03)' }, ticks: { font: { size: 10 } } },
+                x: { grid: { display: false }, ticks: { font: { size: 10 }, maxTicksLimit: 12 } }
+            }
+        }
+    });
+
+    // Room Rendering
+    function renderRooms(data = {}) {
+        lastRoomsData = data;
+        const container = document.getElementById('roomsContainer');
+        const rooms = getRooms();
+        const thresholds = getThresholds();
+        const alerts = getAlerts();
+        
+        container.innerHTML = '';
+        let tSum = 0, hSum = 0, count = 0, activeAlerts = 0;
+
+        rooms.forEach(room => {
+            if (currentSite && room.site !== currentSite) return;
+            if (CU.role === 'TECHNICIEN' && CU.sites?.length && !CU.sites.includes(room.site)) return;
+
+            const live = data[room.name] || { temperature: (22 + Math.random()*8).toFixed(1), humidity: (40 + Math.random()*20).toFixed(0) };
+            const t = parseFloat(live.temperature);
+            const h = parseFloat(live.humidity);
+            
+            tSum += t; hSum += h; count++;
+
+            const status = t >= thresholds.crit ? 'CRITICAL' : (t >= thresholds.warn ? 'WARNING' : 'NORMAL');
+            if (status === 'CRITICAL') {
+                activeAlerts++;
+                if (!alerts.find(a => a.room === room.name && a.status === 'ACTIVE')) pushAlert(room.name, t, room.site);
+            }
+
+            const card = document.createElement('div');
+            card.className = `room-card ${status}`;
+            card.innerHTML = `
+                <div class="room-site">${room.site}</div>
+                <div class="room-name">${room.name}</div>
+                <div class="room-val">${t}°C</div>
+                <div class="room-hum">💧 ${h}% Humidité</div>
+                <div class="room-badge ${status.toLowerCase()}">${status}</div>
+                ${status === 'CRITICAL' && can('acknowledge_alert') ? `<button class="btn btn-primary btn-sm" style="margin-top:8px;" onclick="openAck('${room.name}', ${t})">Intervenir</button>` : ''}
+            `;
+            container.innerHTML += card.outerHTML;
+        });
+
+        if (count > 0) {
+            const avg = (tSum/count).toFixed(1);
+            document.getElementById('avgTemp').innerText = avg + '°C';
+            document.getElementById('avgHum').innerText = (hSum/count).toFixed(0) + '%';
+            document.getElementById('alertCount').innerText = activeAlerts;
+            
+            const d = tempChart.data.datasets[0].data;
+            d.shift(); d.push(avg); tempChart.update('none');
+        }
+    }
+
+    // Initial render
+    renderRooms({});
+
+    // Network / Socket
+    const SOCKET_URL = window.location.hostname === 'localhost' ? 'http://localhost:3000' : null;
+    if (SOCKET_URL) {
+        try {
+            const socket = io(SOCKET_URL);
+            socket.on('connect', () => {
+                document.getElementById('networkStatus').innerText = 'Connecté';
+                document.getElementById('networkStatus').classList.add('text-success');
+                addFeedItem('📡', 'Connexion établie', 'Le système reçoit les données en temps réel.');
+            });
+            socket.on('disconnect', () => {
+                document.getElementById('networkStatus').innerText = 'Déconnecté';
+                document.getElementById('networkStatus').classList.remove('text-success');
+                document.getElementById('networkStatus').classList.add('text-danger');
+            });
+            socket.on('update', renderRooms);
+        } catch(e) { console.warn("Socket.io failure"); }
+    } else {
+        document.getElementById('networkStatus').innerText = 'Mode Démo';
+        document.getElementById('networkStatus').classList.add('text-warning');
+        setInterval(() => renderRooms(lastRoomsData), 5000);
+    }
+
+    // Modal & Interactions
+    let pendingAck = null;
+    function openAck(room, temp) {
+        pendingAck = { room, temp };
+        document.getElementById('ackRoomInfo').innerHTML = `<strong>${room}</strong><br>Température actuelle : <span class="text-danger">${temp}°C</span>`;
+        document.getElementById('ackModal').classList.add('open');
+    }
+    function closeAck() { document.getElementById('ackModal').classList.remove('open'); }
+
+    document.getElementById('ackSubmitBtn').onclick = function() {
+        const note = document.getElementById('ackNote').value.trim();
+        if (!note) return toast("Note d'intervention requise", "warning");
+        
+        const alerts = getAlerts();
+        const alert = alerts.find(a => a.room === pendingAck.room && a.status === 'ACTIVE');
+        if (alert && acknowledgeAlert(alert.id, note)) {
+            toast("Intervention enregistrée", "success");
+            addFeedItem('✅', 'Alerte acquittée', `${CU.name} intervient sur ${pendingAck.room}`);
+            closeAck();
+            renderRooms(lastRoomsData);
+        }
+    };
+
+    function addFeedItem(icon, title, msg) {
+        const feed = document.getElementById('alertFeed');
+        const item = document.createElement('div');
+        item.className = 'feed-item';
+        item.innerHTML = `
+            <div class="feed-icon">${icon}</div>
+            <div>
+                <div style="font-weight:700;">${title}</div>
+                <div style="opacity:0.7;">${msg}</div>
+                <div style="font-size:10px; color:var(--text-hint); margin-top:4px;">${new Date().toLocaleTimeString()}</div>
+            </div>
+        `;
+        feed.prepend(item);
+        if (feed.children.length > 5) feed.lastChild.remove();
+    }
+
+    function resetSystem() {
+        if (confirm("Voulez-vous réinitialiser toutes les données locales ?")) {
+            localStorage.clear();
+            location.reload();
+        }
+    }
+</script>
+</body>
+</html>

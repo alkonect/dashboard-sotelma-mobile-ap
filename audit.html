@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SOTELMA | Journal d'audit</title>
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="stylesheet" href="sotelma.css">
+    <script src="sotelma-auth.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        .audit-table-wrap { overflow-x: auto; margin-top: 16px; background: #fff; border-radius: var(--radius-md); border: 1px solid var(--border); }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th { background: #F8FAFC; padding: 16px; text-align: left; font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--text-hint); letter-spacing: 0.05em; border-bottom: 1px solid var(--border); }
+        td { padding: 16px; border-bottom: 1px solid var(--border); color: var(--text-primary); }
+        tr:last-child td { border-bottom: none; }
+        tr:hover td { background: #FBFDFF; }
+
+        .action-badge { font-size: 10px; font-weight: 700; padding: 4px 8px; border-radius: 4px; text-transform: uppercase; }
+        .action-login { background: #E0F2FE; color: #0369A1; }
+        .action-alert { background: #FEE2E2; color: #B91C1C; }
+        .action-default { background: #F1F5F9; color: #475569; }
+
+        .timestamp { white-space: nowrap; color: var(--text-hint); font-weight: 500; }
+    </style>
+</head>
+<body>
+
+<div class="app">
+    <div class="sidebar" id="sidebar">
+        <div class="sb-logo"><img src="logo.png" alt="SOTELMA"></div>
+        <nav class="sb-menu" id="sidebarMenu"></nav>
+        <div class="sb-footer" id="sbFooter"></div>
+    </div>
+
+    <div class="main">
+        <div class="page-header">
+            <div>
+                <h1>Journal d'Audit</h1>
+                <div class="sub">Traçabilité complète des actions et événements système</div>
+            </div>
+            <div class="clock-box">
+                <div id="time" class="time">--:--:--</div>
+                <div id="date" class="date"></div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">Activités Système Récentes</div>
+            <div class="audit-table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Date & Heure</th>
+                            <th>Utilisateur</th>
+                            <th>Action</th>
+                            <th>Détails</th>
+                        </tr>
+                    </thead>
+                    <tbody id="auditBody">
+                        <!-- Content via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    requireAuth();
+    if (!can('view_audit_log')) window.location.href = 'dashboard.html';
+
+    buildSidebar('audit');
+    startClock();
+
+    function renderAudit() {
+        const logs = JSON.parse(localStorage.getItem(LOG_KEY) || '[]');
+        const body = document.getElementById('auditBody');
+        
+        if (logs.length === 0) {
+            body.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:40px; color:var(--text-hint);">Aucun événement enregistré.</td></tr>';
+            return;
+        }
+
+        body.innerHTML = logs.map(l => {
+            const date = new Date(l.timestamp).toLocaleString('fr-FR');
+            let badgeClass = 'action-default';
+            if (l.action.includes('LOGIN')) badgeClass = 'action-login';
+            if (l.action.includes('ALERT')) badgeClass = 'action-alert';
+
+            return `
+                <tr>
+                    <td class="timestamp">${date}</td>
+                    <td>
+                        <div style="font-weight:700;">${l.userName}</div>
+                        <div style="font-size:10px; opacity:0.6; text-transform:uppercase;">${l.userRole}</div>
+                    </td>
+                    <td><span class="action-badge ${badgeClass}">${l.action.replace(/_/g, ' ')}</span></td>
+                    <td style="font-size:12px; opacity:0.8;">${l.detail}</td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    renderAudit();
+</script>
+</body>
+</html>

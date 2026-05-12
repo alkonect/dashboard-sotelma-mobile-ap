@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SOTELMA | Alertes</title>
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="stylesheet" href="sotelma.css">
+    <script src="sotelma-auth.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        .filter-tabs { display: flex; gap: 8px; margin-bottom: 24px; overflow-x: auto; padding-bottom: 8px; }
+        .filter-tabs .btn { border-radius: 20px; }
+        .filter-tabs .btn.active { background: var(--moov-orange); color: #fff; border-color: var(--moov-orange); }
+
+        .alert-card {
+            background: #fff; border: 1px solid var(--border); border-radius: var(--radius-md);
+            padding: 24px; margin-bottom: 16px; position: relative;
+            transition: border-color 0.2s;
+        }
+        .alert-card.ACTIVE { border-left: 4px solid var(--danger); }
+        .alert-card.ACKNOWLEDGED { border-left: 4px solid var(--warning); }
+        .alert-card.RESOLVED { border-left: 4px solid var(--success); opacity: 0.8; }
+
+        .alert-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
+        .alert-info h3 { font-size: 18px; margin-bottom: 4px; }
+        .alert-meta { display: flex; gap: 12px; font-size: 11px; color: var(--text-hint); font-weight: 600; text-transform: uppercase; }
+
+        .note-list { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 12px; }
+        .note-item { background: #F8FAFC; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); }
+        .note-header { display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+        .note-author { color: var(--moov-orange); }
+
+        .alert-actions { display: flex; gap: 8px; margin-top: 20px; }
+
+        .empty-state { padding: 80px 20px; text-align: center; color: var(--text-hint); }
+    </style>
+</head>
+<body>
+
+<div class="app">
+    <!-- Sidebar -->
+    <div class="sidebar" id="sidebar">
+        <div class="sb-logo">
+            <img src="logo.png" alt="SOTELMA">
+        </div>
+        <nav class="sb-menu" id="sidebarMenu"></nav>
+        <div class="sb-footer" id="sbFooter"></div>
+    </div>
+
+    <!-- Main -->
+    <div class="main">
+        <div class="page-header">
+            <div>
+                <h1>Centre d'Alertes</h1>
+                <div class="sub">Gestion des incidents et interventions SEE</div>
+            </div>
+            <div class="clock-box">
+                <div id="time" class="time">--:--:--</div>
+                <div id="date" class="date"></div>
+            </div>
+        </div>
+
+        <!-- Filter Tabs -->
+        <div class="filter-tabs">
+            <button class="btn btn-outline btn-sm active" onclick="setFilter(null, this)">Toutes</button>
+            <button class="btn btn-outline btn-sm" onclick="setFilter('ACTIVE', this)">🔴 Actives</button>
+            <button class="btn btn-outline btn-sm" onclick="setFilter('ACKNOWLEDGED', this)">🟠 En cours</button>
+            <button class="btn btn-outline btn-sm" onclick="setFilter('RESOLVED', this)">✅ Résolues</button>
+        </div>
+
+        <!-- Alert List -->
+        <div id="alertList">
+            <div class="empty-state">Chargement des alertes...</div>
+        </div>
+    </div>
+</div>
+
+<!-- Intervention Modal -->
+<div class="modal-overlay" id="interModal">
+    <div class="modal">
+        <h3 id="modalTitle">Intervention</h3>
+        <p id="modalDesc" style="font-size: 14px; color: var(--text-secondary); margin: 12px 0 20px;"></p>
+        
+        <div class="form-group">
+            <label>Note d'intervention (obligatoire)</label>
+            <textarea id="interNote" placeholder="Décrivez l'action menée..."></textarea>
+        </div>
+
+        <div style="display: flex; gap: 12px;">
+            <button class="btn btn-outline" style="flex: 1;" onclick="closeInterModal()">Annuler</button>
+            <button class="btn btn-primary" id="modalSubmitBtn" style="flex: 2;">Enregistrer</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    requireAuth();
+    const CU = getCurrentUser();
+    let currentFilter = null;
+    let activeAlertId = null;
+    let targetStatus = null;
+
+    buildSidebar('alerts');
+    startClock();
+
+    function setFilter(status, btn) {
+        currentFilter = status;
+        document.querySelectorAll('.filter-tabs .btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderAlerts();
+    }
+
+    function renderAlerts() {
+        let alerts = getAlerts();
+        
+        // Site filter for Technicians
+        if (CU.role === 'TECHNICIEN' && CU.sites?.length) {
+            alerts = alerts.filter(a => CU.sites.includes(a.site));
+        }
+
+        if (currentFilter) {
+            alerts = alerts.filter(a => a.status === currentFilter);
+        }
+
+        const container = document.getElementById('alertList');
+        if (alerts.length === 0) {
+            container.innerHTML = '<div class="empty-state">Aucune alerte à afficher.</div>';
+            return;
+        }
+
+        container.innerHTML = alerts.map(a => `
+            <div class="alert-card ${a.status}">
+                <div class="alert-header">
+                    <div class="alert-info">
+                        <div class="alert-meta">
+                            <span>📍 ${a.site}</span>
+                            <span>•</span>
+                            <span>📅 ${new Date(a.createdAt).toLocaleString()}</span>
+                        </div>
+                        <h3>${a.room} — <span class="text-danger">${a.temperature}°C</span></h3>
+                    </div>
+                    <div class="chip chip-${a.status.toLowerCase()}">${a.status}</div>
+                </div>
+
+                ${a.notes?.length ? `
+                    <div class="note-list">
+                        ${a.notes.map(n => `
+                            <div class="note-item">
+                                <div class="note-header">
+                                    <span class="note-author">${n.by}</span>
+                                    <span>${new Date(n.at).toLocaleString()}</span>
+                                </div>
+                                <div style="font-size: 13px;">${n.text}</div>
+                            </div>
+                        `).join('')}
+                    </div>
+                ` : ''}
+
+                ${a.status !== 'RESOLVED' && can('acknowledge_alert') ? `
+                    <div class="alert-actions">
+                        ${a.status === 'ACTIVE' ? `
+                            <button class="btn btn-primary btn-sm" onclick="openInterModal(${a.id}, 'ACKNOWLEDGED')">Prendre en charge</button>
+                        ` : ''}
+                        <button class="btn btn-success btn-sm" onclick="openInterModal(${a.id}, 'RESOLVED')">Marquer comme résolue</button>
+                        <button class="btn btn-outline btn-sm" onclick="openInterModal(${a.id}, 'NOTE')">Ajouter une note</button>
+                    </div>
+                ` : ''}
+            </div>
+        `).join('');
+    }
+
+    function openInterModal(id, action) {
+        activeAlertId = id;
+        targetStatus = action;
+        const modal = document.getElementById('interModal');
+        const title = document.getElementById('modalTitle');
+        const desc = document.getElementById('modalDesc');
+        const btn = document.getElementById('modalSubmitBtn');
+
+        if (action === 'ACKNOWLEDGED') {
+            title.innerText = "Prise en charge";
+            desc.innerText = "Vous allez marquer cette alerte comme étant en cours de traitement.";
+            btn.innerText = "Démarrer l'intervention";
+        } else if (action === 'RESOLVED') {
+            title.innerText = "Résolution d'incident";
+            desc.innerText = "Confirmez que le problème est résolu et que les conditions sont revenues à la normale.";
+            btn.innerText = "Clôturer l'alerte";
+        } else {
+            title.innerText = "Ajouter une note";
+            desc.innerText = "Ajoutez des informations complémentaires sur l'état de l'alerte.";
+            btn.innerText = "Ajouter la note";
+        }
+
+        document.getElementById('interNote').value = '';
+        modal.classList.add('open');
+    }
+
+    function closeInterModal() {
+        document.getElementById('interModal').classList.remove('open');
+        activeAlertId = null;
+        targetStatus = null;
+    }
+
+    document.getElementById('modalSubmitBtn').onclick = function() {
+        const note = document.getElementById('interNote').value.trim();
+        if (!note) return toast("Une note est obligatoire.", "warning");
+
+        let success = false;
+        if (targetStatus === 'ACKNOWLEDGED') success = acknowledgeAlert(activeAlertId, note);
+        else if (targetStatus === 'RESOLVED') success = resolveAlert(activeAlertId, note);
+        else if (targetStatus === 'NOTE') success = addAlertNote(activeAlertId, note);
+
+        if (success) {
+            toast("Action enregistrée avec succès", "success");
+            closeInterModal();
+            renderAlerts();
+        }
+    };
+
+    renderAlerts();
+</script>
+</body>
+</html>

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SOTELMA | Capteurs</title>
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="stylesheet" href="sotelma.css">
+    <script src="sotelma-auth.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .sensor-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin-top: 16px; }
+        .sensor-card {
+            background: #fff; border: 1px solid var(--border); border-radius: var(--radius-md);
+            padding: 20px; position: relative; transition: transform 0.2s;
+        }
+        .sensor-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+        .sensor-status { position: absolute; top: 20px; right: 20px; font-size: 10px; font-weight: 700; display: flex; align-items: center; gap: 4px; }
+        .sensor-name { font-size: 15px; font-weight: 700; color: var(--moov-deep); margin-bottom: 4px; }
+        .sensor-loc { font-size: 11px; color: var(--text-hint); margin-bottom: 16px; text-transform: uppercase; font-weight: 600; letter-spacing: 0.5px; }
+        .sensor-data { display: flex; gap: 24px; margin-bottom: 16px; }
+        .data-item { flex: 1; }
+        .data-label { font-size: 10px; text-transform: uppercase; color: var(--text-hint); margin-bottom: 4px; font-weight: 700; }
+        .data-val { font-family: var(--font-heading); font-size: 22px; font-weight: 800; color: var(--moov-blue); }
+        .sensor-chart { height: 80px; margin-top: 16px; background: #F8FAFC; border-radius: var(--radius-sm); padding: 8px; }
+        
+        .filter-row { display: flex; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; align-items: flex-end; }
+    </style>
+</head>
+<body>
+
+<div class="app">
+    <!-- Sidebar -->
+    <div class="sidebar" id="sidebar">
+        <div class="sb-logo"><img src="logo.png" alt="SOTELMA"></div>
+        <nav class="sb-menu" id="sidebarMenu"></nav>
+        <div class="sb-footer" id="sbFooter"></div>
+    </div>
+
+    <!-- Main -->
+    <div class="main">
+        <div class="page-header">
+            <div>
+                <h1>Inventaire des Capteurs</h1>
+                <div class="sub">Gestion et surveillance de l'infrastructure de mesure</div>
+            </div>
+            <button class="btn btn-primary" onclick="toast('Fonctionnalité réservée aux administrateurs', 'info')">+ Nouveau Capteur</button>
+        </div>
+
+        <!-- Filters -->
+        <div class="panel">
+            <div class="filter-row">
+                <div style="flex: 1; min-width: 200px;">
+                    <label class="label-caps" style="margin-bottom: 8px; display: block;">Filtrer par Site</label>
+                    <select id="siteFilter" onchange="renderSensors()" class="field">
+                        <option value="">Tous les sites</option>
+                    </select>
+                </div>
+                <div style="flex: 1; min-width: 200px;">
+                    <label class="label-caps" style="margin-bottom: 8px; display: block;">Recherche</label>
+                    <input type="text" id="searchQ" placeholder="Nom ou ID..." oninput="renderSensors()">
+                </div>
+            </div>
+        </div>
+
+        <div id="sensorGrid" class="sensor-grid"></div>
+        <div id="emptyState" class="empty-state" style="display:none; padding: 60px; text-align: center; color: var(--text-hint);">
+            Aucun capteur ne correspond à votre recherche.
+        </div>
+    </div>
+</div>
+
+<script>
+    requireAuth();
+    if (!can('view_sensors')) window.location.href = 'dashboard.html';
+
+    buildSidebar('sensors');
+    startClock();
+
+    // Init Site Filter
+    const siteSelect = document.getElementById('siteFilter');
+    getSites().forEach(s => siteSelect.innerHTML += `<option value="${s}">${s}</option>`);
+
+    let charts = {};
+
+    function renderSensors() {
+        const siteQ = document.getElementById('siteFilter').value;
+        const searchQ = document.getElementById('searchQ').value.toLowerCase();
+        const grid = document.getElementById('sensorGrid');
+        
+        // Mocking some sensors since they are not in localStorage by default
+        const sensors = [
+            { id: 'SN101', name: 'Température Baie 1', site: 'SouleymaneBougou', room: 'Salle Serveurs', status: 'ONLINE' },
+            { id: 'SN102', name: 'Humidité Baie 1', site: 'SouleymaneBougou', room: 'Salle Serveurs', status: 'ONLINE' },
+            { id: 'SN201', name: 'Température Onduleurs', site: 'Bamako Centre', room: 'Salle Batterie', status: 'ONLINE' },
+            { id: 'SN301', name: 'Capteur Technique', site: 'Kati', room: 'Salle Technique', status: 'OFFLINE' }
+        ].filter(s => (!siteQ || s.site === siteQ) && (!searchQ || s.name.toLowerCase().includes(searchQ) || s.id.toLowerCase().includes(searchQ)));
+
+        grid.innerHTML = '';
+        document.getElementById('emptyState').style.display = sensors.length ? 'none' : 'block';
+
+        sensors.forEach(s => {
+            const isOnline = s.status === 'ONLINE';
+            const card = document.createElement('div');
+            card.className = 'sensor-card';
+            card.innerHTML = `
+                <div class="sensor-status" style="color:${isOnline ? 'var(--success)' : 'var(--danger)'}">
+                    <span style="width:8px; height:8px; border-radius:50%; background:currentColor;"></span>
+                    ${s.status}
+                </div>
+                <div class="sensor-name">${s.name}</div>
+                <div class="sensor-loc">📍 ${s.site} — ${s.room}</div>
+                <div class="sensor-data">
+                    <div class="data-item">
+                        <div class="data-label">Valeur</div>
+                        <div class="data-val" id="val-${s.id}">--</div>
+                    </div>
+                </div>
+                <div class="sensor-chart"><canvas id="chart-${s.id}"></canvas></div>
+            `;
+            grid.appendChild(card);
+            initChart(s.id);
+        });
+        updateLiveData(sensors);
+    }
+
+    function initChart(id) {
+        const ctx = document.getElementById(`chart-${id}`).getContext('2d');
+        charts[id] = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: new Array(10).fill(''),
+                datasets: [{
+                    data: new Array(10).fill(null),
+                    borderColor: '#1877CC',
+                    borderWidth: 2, pointRadius: 0, fill: false, tension: 0.4
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { x: { display: false }, y: { display: false } }
+            }
+        });
+    }
+
+    function updateLiveData(sensors) {
+        sensors.forEach(s => {
+            if (s.status !== 'ONLINE') return;
+            const t = (22 + Math.random() * 8).toFixed(1);
+            const valEl = document.getElementById(`val-${s.id}`);
+            if (valEl) valEl.innerText = t + (s.name.includes('Humidité') ? '%' : '°C');
+            
+            if (charts[s.id]) {
+                const d = charts[s.id].data.datasets[0].data;
+                d.shift(); d.push(parseFloat(t));
+                charts[s.id].update('none');
+            }
+        });
+    }
+
+    renderSensors();
+    setInterval(() => renderSensors(), 10000);
+</script>
+</body>
+</html>

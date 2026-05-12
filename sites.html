@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SOTELMA | Sites & Configuration</title>
+    <link rel="icon" type="image/png" href="logo.png">
+    <link rel="stylesheet" href="sotelma.css">
+    <script src="sotelma-auth.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        .site-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin-top: 16px; }
+        .site-card {
+            background: #fff; border: 1px solid var(--border); border-radius: var(--radius-md);
+            padding: 24px; display: flex; flex-direction: column; gap: 16px;
+        }
+        .site-header { display: flex; align-items: center; gap: 12px; }
+        .site-icon { width: 40px; height: 40px; background: #F8FAFC; border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; color: var(--moov-orange); border: 1px solid var(--border); }
+        .site-name { font-weight: 700; font-size: 16px; color: var(--moov-deep); }
+        .room-list { display: flex; flex-wrap: wrap; gap: 8px; }
+        .room-tag { font-size: 11px; background: #F1F5F9; color: var(--text-secondary); padding: 4px 10px; border-radius: 4px; font-weight: 600; }
+    </style>
+</head>
+<body>
+
+<div class="app">
+    <!-- Sidebar -->
+    <div class="sidebar" id="sidebar">
+        <div class="sb-logo"><img src="logo.png" alt="SOTELMA"></div>
+        <nav class="sb-menu" id="sidebarMenu"></nav>
+        <div class="sb-footer" id="sbFooter"></div>
+    </div>
+
+    <!-- Main -->
+    <div class="main">
+        <div class="page-header">
+            <div>
+                <h1>Configuration des Sites</h1>
+                <div class="sub">Gestion des emplacements géographiques et des seuils thermiques</div>
+            </div>
+            <button class="btn btn-primary" onclick="toast('Fonctionnalité réservée aux administrateurs', 'info')">+ Nouveau Site</button>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">Seuils Globaux de Vigilance</div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 16px;">
+                <div class="form-group">
+                    <label class="label-caps">Niveau Avertissement (Warn)</label>
+                    <input type="number" value="29" id="warnThresh" style="font-weight: 800; font-size: 18px;">
+                </div>
+                <div class="form-group">
+                    <label class="label-caps">Niveau Critique (Crit)</label>
+                    <input type="number" value="31.5" id="critThresh" style="font-weight: 800; font-size: 18px; color: var(--danger);">
+                </div>
+            </div>
+            <button class="btn btn-outline btn-sm" onclick="toast('Seuils enregistrés', 'success')">Mettre à jour les seuils</button>
+        </div>
+
+        <div class="site-grid" id="siteGrid"></div>
+    </div>
+</div>
+
+<script>
+    requireAuth();
+    if (!can('view_sites')) window.location.href = 'dashboard.html';
+
+    buildSidebar('sites');
+    startClock();
+
+    function renderSites() {
+        const sites = getSites();
+        const rooms = getRooms();
+        const grid = document.getElementById('siteGrid');
+        
+        grid.innerHTML = sites.map(s => {
+            const siteRooms = rooms.filter(r => r.site === s);
+            return `
+                <div class="site-card">
+                    <div class="site-header">
+                        <div class="site-icon"><i data-lucide="map-pin"></i></div>
+                        <div class="site-name">${s}</div>
+                    </div>
+                    <div>
+                        <div class="label-caps" style="margin-bottom: 8px;">Salles supervisées</div>
+                        <div class="room-list">
+                            ${siteRooms.map(r => `<span class="room-tag">${r.name}</span>`).join('')}
+                        </div>
+                    </div>
+                    <div style="margin-top: auto; display: flex; gap: 8px;">
+                        <button class="btn btn-outline btn-sm" style="flex: 1;" onclick="toast('Modifier site', 'info')">Modifier</button>
+                        <button class="btn btn-outline btn-sm text-danger" onclick="toast('Action non autorisée', 'danger')">Supprimer</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+        lucide.createIcons();
+    }
+
+    renderSites();
+</script>
+</body>
+</html>
